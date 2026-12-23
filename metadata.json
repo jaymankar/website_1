@@ -1,0 +1,10 @@
+{
+  "name": "Remix Remix Pressed-Flower Diary",
+  "description": "A handmade interactive birthday gift diary with pressed flowers, a setup wizard, a clasped PIN lock, and a torn ticket cover reveal.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

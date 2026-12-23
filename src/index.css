@@ -1,0 +1,639 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f7efe2;
+  --color-parchment: #ebddc6;
+  --color-linen: #eaeae1;
+  --color-sage: #8fa68a;
+  --color-sage-deep: #5e7459;
+  --color-rose: #d98e9b;
+  --color-rose-wash: #f2dfe2;
+  --color-burgundy: #7a3e48;
+  --color-burgundy-soft: #9c5964;
+  --color-terracotta: #c4694a;
+  --color-terracotta-dark: #a65236;
+  --color-honey: #e3b04b;
+  --color-ink: #3a2a24;
+  --color-ink-soft: #5f4b43;
+  --color-ink-muted: #6e5a52;
+  --color-thread: #c9b59c;
+
+  --font-display: "Fraunces", Georgia, serif;
+  --font-hand: "Caveat", "Noto Sans Devanagari", "Kohinoor Devanagari", "Mangal", cursive;
+  --font-mono: "JetBrains Mono", "DM Mono", monospace;
+  --font-signature: "Mrs Saint Delafield", cursive;
+
+  --ease-reveal: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  color-scheme: light;
+  background-color: #f7efe2;
+  color: #3a2a24;
+  font-family: "Fraunces", Georgia, serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #f7efe2;
+  color: #3a2a24;
+  overflow-x: hidden;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid #c4694a;
+  outline-offset: 2px;
+}
+
+/* Display typography */
+.font-display-tight {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.font-hand {
+  font-family: var(--font-hand);
+}
+
+.font-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: lowercase;
+}
+
+.font-signature {
+  font-family: var(--font-signature);
+}
+
+/* Layered handmade paper card */
+.diary-card {
+  position: relative;
+  border-radius: 22px;
+  background-color: #fbf6ed;
+  border: 1px solid rgba(92, 68, 52, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 253, 248, 0.9),
+    0 1px 1px rgba(58, 42, 36, 0.07),
+    0 10px 20px -8px rgba(58, 42, 36, 0.16),
+    0 26px 50px -16px rgba(58, 42, 36, 0.2);
+}
+
+.diary-card-parchment {
+  position: relative;
+  border-radius: 22px;
+  background-color: #f2e8d6;
+  border: 1px solid rgba(92, 68, 52, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 240, 0.78),
+    0 1px 1px rgba(58, 42, 36, 0.08),
+    0 10px 20px -8px rgba(58, 42, 36, 0.17),
+    0 26px 50px -16px rgba(58, 42, 36, 0.21);
+}
+
+/* Handcrafted Polaroid print frame */
+.polaroid-frame {
+  background-color: #fffdf9;
+  padding: 0.7rem 0.7rem 1.45rem;
+  border-radius: 5px;
+  border: 1px solid rgba(72, 52, 38, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 6px rgba(154, 126, 98, 0.06),
+    0 2px 3px rgba(58, 42, 36, 0.07),
+    0 12px 24px -10px rgba(58, 42, 36, 0.2),
+    0 26px 48px -18px rgba(58, 42, 36, 0.22);
+}
+
+/* Aged vintage stationery for the personal letter */
+.vintage-letter-paper {
+  position: relative;
+  border-radius: 6px;
+  background-color: #fbf5e9;
+  background-image:
+    radial-gradient(ellipse at 12% 8%, rgba(235, 214, 182, 0.42), transparent 54%),
+    radial-gradient(ellipse at 88% 92%, rgba(226, 198, 174, 0.36), transparent 52%),
+    radial-gradient(ellipse at 50% 50%, rgba(255, 252, 245, 0.55), transparent 72%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(122, 92, 68, 0.018) 0px,
+      rgba(122, 92, 68, 0.018) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  border: 1px solid rgba(122, 86, 62, 0.2);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 252, 246, 0.72),
+    inset 0 0 38px rgba(164, 126, 88, 0.13),
+    0 1px 2px rgba(58, 42, 36, 0.09),
+    0 14px 28px -12px rgba(58, 42, 36, 0.2),
+    0 32px 60px -22px rgba(58, 42, 36, 0.24);
+}
+
+.vintage-letter-paper::before {
+  content: "";
+  position: absolute;
+  inset: 11px;
+  border-radius: 3px;
+  border: 1px solid rgba(122, 62, 72, 0.12);
+  pointer-events: none;
+}
+
+.letter-fold-crease {
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  background: linear-gradient(
+    to bottom,
+    rgba(110, 78, 56, 0.11),
+    rgba(255, 252, 244, 0.58)
+  );
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+/* Stitched border inset 8px */
+.stitched-inset {
+  position: relative;
+}
+
+.stitched-inset::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 15px;
+  border: 1.5px dashed rgba(132, 107, 86, 0.42);
+  box-shadow: inset 0 1px 2px rgba(58, 42, 36, 0.08);
+  pointer-events: none;
+}
+
+.stitched-inset-light::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border-radius: 9px;
+  border: 1px dashed rgba(247, 239, 226, 0.58);
+  pointer-events: none;
+}
+
+/* Terracotta cloth tag button */
+.cloth-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 12px;
+  background-color: #c4694a;
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.04) 0px,
+      rgba(255, 255, 255, 0.04) 2px,
+      transparent 2px,
+      transparent 5px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(58, 42, 36, 0.05) 0px,
+      rgba(58, 42, 36, 0.05) 2px,
+      transparent 2px,
+      transparent 5px
+    );
+  color: #fdf8f0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  padding: 0.72rem 1.5rem;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow:
+    0 2px 0 #95482e,
+    0 8px 18px -6px rgba(164, 82, 54, 0.48),
+    inset 0 1px 0 rgba(255, 244, 230, 0.28);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease;
+}
+
+.cloth-btn::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 8px;
+  border: 1px dashed rgba(253, 248, 240, 0.55);
+  pointer-events: none;
+}
+
+.cloth-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background-color: #ca6e4f;
+  box-shadow:
+    0 4px 0 #95482e,
+    0 12px 24px -6px rgba(196, 105, 74, 0.52),
+    0 0 0 4px rgba(196, 105, 74, 0.14),
+    inset 0 1px 0 rgba(255, 244, 230, 0.35);
+}
+
+.cloth-btn:active:not(:disabled) {
+  transform: translateY(2px) scale(0.96);
+  box-shadow:
+    0 1px 0 #95482e,
+    0 4px 10px -4px rgba(164, 82, 54, 0.42),
+    inset 0 2px 4px rgba(58, 42, 36, 0.18);
+}
+
+.cloth-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+/* Secondary linen cloth button */
+.linen-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 12px;
+  background-color: #f3eadb;
+  color: #3a2a24;
+  font-family: var(--font-display);
+  font-weight: 500;
+  padding: 0.65rem 1.25rem;
+  border: 1px solid rgba(58, 42, 36, 0.18);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow:
+    0 2px 0 rgba(58, 42, 36, 0.12),
+    0 4px 10px -4px rgba(58, 42, 36, 0.16);
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.linen-btn:hover:not(:disabled) {
+  background-color: #fbf5ea;
+  transform: translateY(-1px);
+  box-shadow:
+    0 3px 0 rgba(58, 42, 36, 0.14),
+    0 8px 16px -6px rgba(58, 42, 36, 0.2);
+}
+
+.linen-btn:active:not(:disabled) {
+  transform: translateY(2px) scale(0.96);
+}
+
+.linen-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Washi tape with serrated ends & subtle stripes */
+.washi-tape {
+  width: 84px;
+  height: 26px;
+  opacity: 0.84;
+  clip-path: polygon(
+    0% 0%, 4% 12%, 0% 28%, 5% 44%, 0% 60%, 4% 78%, 0% 100%,
+    100% 100%, 96% 80%, 100% 62%, 95% 45%, 100% 28%, 96% 12%, 100% 0%
+  );
+  background-image: repeating-linear-gradient(
+    -55deg,
+    rgba(255, 255, 255, 0.24) 0px,
+    rgba(255, 255, 255, 0.24) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+  box-shadow: 0 2px 5px rgba(58, 42, 36, 0.12);
+  pointer-events: none;
+}
+
+/* Subtle lined notebook paper */
+.lined-paper {
+  background-color: #fdf9f2;
+  background-image:
+    linear-gradient(to right, transparent 0px, transparent 100%),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 31px,
+      rgba(132, 114, 96, 0.17) 31px,
+      rgba(132, 114, 96, 0.17) 32px
+    );
+}
+
+/* Linen fabric subtle weave for cover/chapters */
+.linen-weave {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(58, 42, 36, 0.022) 0px,
+      rgba(58, 42, 36, 0.022) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(58, 42, 36, 0.02) 0px,
+      rgba(58, 42, 36, 0.02) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+}
+
+/* Torn ticket stub edges */
+.ticket-stub {
+  position: relative;
+  background-color: #f9f1e2;
+  background-image: radial-gradient(circle at 0 50%, transparent 11px, #f9f1e2 11.5px),
+    radial-gradient(circle at 100% 50%, transparent 11px, #f9f1e2 11.5px);
+  box-shadow:
+    0 1px 1px rgba(58, 42, 36, 0.08),
+    0 10px 22px -8px rgba(58, 42, 36, 0.22),
+    0 28px 50px -16px rgba(58, 42, 36, 0.2);
+  mask-image:
+    radial-gradient(circle 12px at 0% 50%, transparent 98%, #000 100%),
+    radial-gradient(circle 12px at 100% 50%, transparent 98%, #000 100%);
+  mask-composite: intersect;
+  -webkit-mask-image:
+    radial-gradient(circle 12px at 0% 50%, transparent 98%, #000 100%),
+    radial-gradient(circle 12px at 100% 50%, transparent 98%, #000 100%);
+  -webkit-mask-composite: source-in;
+}
+
+/* Diary paper input */
+.diary-input {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid rgba(58, 42, 36, 0.16);
+  background-color: #fdfaf4;
+  padding: 0.65rem 0.9rem;
+  font-size: 0.95rem;
+  color: #3a2a24;
+  box-shadow: inset 0 1px 3px rgba(58, 42, 36, 0.06);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.diary-input::placeholder {
+  color: rgba(127, 107, 98, 0.62);
+}
+
+.diary-input:focus {
+  outline: none;
+  border-color: #c4694a;
+  background-color: #fffdf9;
+  box-shadow:
+    inset 0 1px 2px rgba(58, 42, 36, 0.04),
+    0 0 0 3px rgba(196, 105, 74, 0.14);
+}
+
+/* Fixed paper grain (tiled data-URI avoids expensive full-screen feTurbulence pass) + edge vignette */
+.paper-grain-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0.055;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.85'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
+}
+
+.paper-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 55;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    transparent 52%,
+    rgba(58, 42, 36, 0.08) 86%,
+    rgba(58, 42, 36, 0.16) 100%
+  );
+}
+
+/* 3D diary book flip */
+.book-stage {
+  perspective: 1600px;
+}
+
+.book-cover-3d {
+  transform-style: preserve-3d;
+  transform-origin: left center;
+  transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.book-cover-3d.is-open {
+  transform: rotateY(-165deg);
+}
+
+.book-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.book-face-back {
+  transform: rotateY(180deg);
+}
+
+/* Blend cream illustrations naturally onto paper */
+.blend-paper {
+  mix-blend-mode: multiply;
+}
+
+/* Marker highlight wipe (clip-path scrubbed by ScrollTrigger) */
+.marker-wipe {
+  position: relative;
+  display: inline-block;
+  padding: 0 0.2em;
+  z-index: 1;
+}
+
+.marker-wipe-bg {
+  position: absolute;
+  inset: 12% -4% 8% -4%;
+  border-radius: 5px 10px 6px 9px;
+  z-index: -1;
+  clip-path: inset(0 100% 0 0);
+  pointer-events: none;
+}
+
+@keyframes gentle-sway {
+  0%, 100% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+}
+
+.animate-sway {
+  animation: gentle-sway 5.5s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+@keyframes wing-flap {
+  0%, 100% { transform: scaleX(1); }
+  50% { transform: scaleX(0.42); }
+}
+
+.butterfly-wings {
+  transform-origin: 24px 21px;
+  animation: wing-flap 0.34s ease-in-out infinite;
+}
+
+@keyframes candle-flicker {
+  0%, 100% {
+    transform: scale(1, 1) rotate(-2deg);
+    opacity: 0.96;
+  }
+  25% {
+    transform: scale(0.93, 1.08) rotate(2.5deg);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.06, 0.94) rotate(-1.5deg);
+    opacity: 0.92;
+  }
+  75% {
+    transform: scale(0.95, 1.11) rotate(1.8deg);
+    opacity: 1;
+  }
+}
+
+.candle-flame {
+  animation: candle-flicker 1.15s ease-in-out infinite;
+  transform-box: view-box;
+  transform-origin: 0px 0px;
+}
+
+@keyframes smoke-rise {
+  0% {
+    transform: translate(0px, 0px) scale(0.7);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate(8px, -42px) scale(1.45);
+    opacity: 0;
+  }
+}
+
+.candle-smoke {
+  animation: smoke-rise 2.2s ease-out forwards;
+  transform-box: view-box;
+  transform-origin: 0px 0px;
+}
+
+/* Subtle checkerboard background to verify PNG transparency inside dashboard */
+.png-checker {
+  background-color: #fbf6ed;
+  background-image:
+    linear-gradient(45deg, rgba(58, 42, 36, 0.06) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(58, 42, 36, 0.06) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(58, 42, 36, 0.06) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(58, 42, 36, 0.06) 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 0 7px, 7px -7px, -7px 0;
+}
+
+/* Subtle handcrafted cinema film sprocket strip for birthday video mat */
+.film-strip-band {
+  height: 10px;
+  border-radius: 3px;
+  background-color: rgba(58, 42, 36, 0.08);
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    transparent 12px,
+    rgba(251, 245, 234, 0.92) 12px,
+    rgba(251, 245, 234, 0.92) 22px
+  );
+  border-top: 1px solid rgba(58, 42, 36, 0.12);
+  border-bottom: 1px solid rgba(58, 42, 36, 0.12);
+}
+
+/* Hand-inked postage / keepsake stamp frame */
+.stamp-seal {
+  position: relative;
+  border-radius: 14px;
+  background-color: #fbf5ea;
+  border: 1.5px dashed rgba(196, 105, 74, 0.45);
+  box-shadow:
+    inset 0 0 0 4px #fbf5ea,
+    inset 0 0 0 5px rgba(58, 42, 36, 0.1),
+    0 6px 14px -8px rgba(58, 42, 36, 0.2);
+}
+
+@keyframes party-bulb-twinkle {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+.party-bulb-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: party-bulb-twinkle 3.4s ease-in-out infinite;
+}
+
+@keyframes party-sparkle-drift {
+  0%, 100% {
+    opacity: 0.28;
+    transform: translateY(0px) scale(0.78);
+  }
+  45% {
+    opacity: 0.92;
+    transform: translateY(-9px) scale(1.18);
+  }
+  75% {
+    opacity: 0.45;
+    transform: translateY(-14px) scale(0.9);
+  }
+}
+
+.party-sparkle {
+  animation: party-sparkle-drift 4.6s ease-in-out infinite;
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
