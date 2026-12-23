@@ -96,6 +96,7 @@ export interface CreatorWorkspacePayload {
   version?: number;
   openingState?: OpeningStatePayload;
   reactionSettings?: EmojiReactionSettings;
+  guestSessionEnabled?: boolean;
   creatorRealtimeChannel?: string | null;
 }
 
@@ -139,6 +140,18 @@ export function updateCreatorControls(
   return apiFetch(
     `/api/creator/diaries/${encodeURIComponent(diaryId)}/controls`,
     { method: 'PATCH', body: JSON.stringify(partial) },
+    accessToken
+  );
+}
+
+export function patchCreatorGuestSession(
+  accessToken: string,
+  diaryId: string,
+  enabled: boolean
+): Promise<{ ok: boolean; guestSessionEnabled: boolean }> {
+  return apiFetch(
+    `/api/creator/diaries/${encodeURIComponent(diaryId)}/guest-session`,
+    { method: 'PATCH', body: JSON.stringify({ enabled }) },
     accessToken
   );
 }

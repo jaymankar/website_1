@@ -153,7 +153,7 @@ export const CakeCuttingSongCard: React.FC<CakeCuttingSongCardProps> = ({
             <span>{heading}</span>
           </h3>
           <p className="text-sm text-ink-soft mt-1">
-            Plays automatically when the candles are blown out and cake cutting begins — softly fading out the overall background song.
+            Plays automatically right after the finale countdown finishes — softly fading out the overall background song for the cake &amp; wish moment.
           </p>
         </div>
 

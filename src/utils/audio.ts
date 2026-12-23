@@ -1,4 +1,9 @@
 import type { MusicTrackId } from '../types/diary';
+import {
+  DIALOGUE_BLIP_MIN_GAP_MS,
+  getDialogueBlipFreqHz,
+  shouldPlayDialogueBlip,
+} from './dialogueAudio';
 
 type NoteEvent = { freq: number; dur: number; vel?: number };
 
@@ -70,6 +75,7 @@ export interface StartSoundtrackOptions {
 export interface PlayBirthdaySongOptions {
   volume?: number;
   loop?: boolean;
+  restart?: boolean;
   onEnded?: () => void;
   onError?: () => void;
 }
@@ -101,15 +107,21 @@ class DiaryAudioEngine {
   private focusOwners = new Set<string>();
   private pausedForFocus = false;
 
-  // Dedicated birthday cake-cutting song element (single instance)
+  // Dedicated birthday song element (single instance)
   private bdayEl: HTMLAudioElement | null = null;
   private bdayUrl: string | null = null;
   private bdayVolume = 0.85;
   private bdayFadeRaf = 0;
   private bdayPlaying = false;
+  private bdayPlaySeq = 0;
 
   // Per-effect cooldown to keep sound effects clean and never overlapping harshly
   private sfxCooldowns = new Map<string, number>();
+
+  // Reusable single-voice cartoon dialogue blip synth (no per-char allocation, no overlap)
+  private blipOsc: OscillatorNode | null = null;
+  private blipFilter: BiquadFilterNode | null = null;
+  private blipGain: GainNode | null = null;
 
   private canPlaySfx(key: string, minGapMs = 110): boolean {
     if (this.muted) return false;
@@ -221,6 +233,9 @@ class DiaryAudioEngine {
 
   public setMuted(mute: boolean): void {
     this.muted = mute;
+    if (mute) {
+      this.stopDialogueBlip();
+    }
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(mute ? 0 : this.volume, this.ctx.currentTime, 0.04);
     }
@@ -658,8 +673,9 @@ class DiaryAudioEngine {
   }
 
   /**
-   * Plays the dedicated birthday cake-cutting song while automatically pausing
-   * background music via the focus stack. Resolves true if playback started.
+   * Plays the dedicated birthday song while automatically pausing background music
+   * via the focus stack. Resolves true if playback started or was already playing
+   * cleanly without interruption.
    */
   public async playBirthdaySong(
     url: string,
@@ -668,6 +684,15 @@ class DiaryAudioEngine {
     const clean = url.trim();
     if (!clean) return false;
 
+    if (!opts.restart && this.isBirthdaySongPlaying() && this.bdayUrl === clean) {
+      this.bdayVolume = Math.max(0, Math.min(1, Number.isFinite(opts.volume) ? (opts.volume as number) : this.bdayVolume));
+      if (this.bdayEl && !this.muted) {
+        this.bdayEl.volume = this.getEffectiveBdayVolume();
+      }
+      return true;
+    }
+
+    const seq = ++this.bdayPlaySeq;
     this.acquireFocus('birthday-song', 360);
     this.bdayVolume = Math.max(0, Math.min(1, Number.isFinite(opts.volume) ? (opts.volume as number) : 0.85));
 
@@ -686,14 +711,24 @@ class DiaryAudioEngine {
       } catch {
         // ignore
       }
+    } else if (opts.restart) {
+      el.pause();
+      try {
+        el.currentTime = 0;
+      } catch {
+        // ignore
+      }
     }
+
     el.loop = Boolean(opts.loop);
     el.onended = () => {
+      if (this.bdayPlaySeq !== seq) return;
       this.bdayPlaying = false;
       opts.onEnded?.();
       this.releaseFocus('birthday-song', 720);
     };
     el.onerror = () => {
+      if (this.bdayPlaySeq !== seq) return;
       this.bdayPlaying = false;
       opts.onError?.();
       this.releaseFocus('birthday-song', 480);
@@ -708,16 +743,22 @@ class DiaryAudioEngine {
     el.volume = 0;
     try {
       await el.play();
+      if (this.bdayPlaySeq !== seq || this.bdayEl !== el) {
+        el.pause();
+        return false;
+      }
       this.bdayPlaying = true;
       this.cancelBdayFade();
       const target = this.getEffectiveBdayVolume();
       const startTime = performance.now();
       const ramp = (now: number) => {
-        const t = Math.min(1, (now - startTime) / 420);
-        if (this.bdayEl === el && this.bdayPlaying) {
-          el.volume = Math.max(0, Math.min(1, target * t));
+        if (this.bdayPlaySeq !== seq || this.bdayEl !== el || !this.bdayPlaying) {
+          this.bdayFadeRaf = 0;
+          return;
         }
-        if (t < 1 && this.bdayEl === el && this.bdayPlaying) {
+        const t = Math.min(1, (now - startTime) / 420);
+        el.volume = Math.max(0, Math.min(1, target * t));
+        if (t < 1) {
           this.bdayFadeRaf = window.requestAnimationFrame(ramp);
         } else {
           this.bdayFadeRaf = 0;
@@ -726,13 +767,16 @@ class DiaryAudioEngine {
       this.bdayFadeRaf = window.requestAnimationFrame(ramp);
       return true;
     } catch {
-      this.bdayPlaying = false;
-      this.releaseFocus('birthday-song', 400);
+      if (this.bdayPlaySeq === seq) {
+        this.bdayPlaying = false;
+        this.releaseFocus('birthday-song', 400);
+      }
       return false;
     }
   }
 
   public stopBirthdaySong(releaseFocus = true): void {
+    this.bdayPlaySeq += 1;
     this.cancelBdayFade();
     this.bdayPlaying = false;
     if (this.bdayEl) {
@@ -753,6 +797,18 @@ class DiaryAudioEngine {
   }
 
   public dispose(): void {
+    this.stopDialogueBlip();
+    if (this.blipOsc) {
+      try {
+        this.blipOsc.stop();
+        this.blipOsc.disconnect();
+      } catch {
+        // ignore already stopped oscillator
+      }
+      this.blipOsc = null;
+      this.blipFilter = null;
+      this.blipGain = null;
+    }
     this.stopBirthdaySong(false);
     this.stopMusic();
     this.focusOwners.clear();
@@ -1367,6 +1423,73 @@ class DiaryAudioEngine {
     filter.connect(g);
     g.connect(this.masterGain);
     noise.start(now);
+  }
+
+  private ensureDialogueBlipVoice(ctx: AudioContext): {
+    osc: OscillatorNode;
+    gain: GainNode;
+  } | null {
+    if (!this.masterGain) return null;
+    if (!this.blipOsc || !this.blipGain || !this.blipFilter) {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(500, ctx.currentTime);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1850, ctx.currentTime);
+      filter.Q.value = 1.05;
+
+      gain.gain.setValueAtTime(0, ctx.currentTime);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(ctx.currentTime);
+
+      this.blipOsc = osc;
+      this.blipFilter = filter;
+      this.blipGain = gain;
+    }
+    return { osc: this.blipOsc, gain: this.blipGain };
+  }
+
+  public playDialogueBlip(char: string, charIndex = 0): void {
+    if (this.muted) return;
+    if (!shouldPlayDialogueBlip(char)) return;
+    if (!this.canPlaySfx('dialogue_blip', DIALOGUE_BLIP_MIN_GAP_MS)) return;
+
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    // Respect browser autoplay lock: do not queue blips while AudioContext is suspended
+    if (ctx.state !== 'running') return;
+
+    const voice = this.ensureDialogueBlipVoice(ctx);
+    if (!voice) return;
+
+    const now = ctx.currentTime;
+    const baseFreq = getDialogueBlipFreqHz(char, charIndex);
+
+    voice.osc.frequency.cancelScheduledValues(now);
+    voice.osc.frequency.setValueAtTime(baseFreq * 0.94, now);
+    voice.osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.09, now + 0.028);
+
+    voice.gain.gain.cancelScheduledValues(now);
+    voice.gain.gain.setValueAtTime(0, now);
+    voice.gain.gain.linearRampToValueAtTime(0.052, now + 0.006);
+    voice.gain.gain.linearRampToValueAtTime(0.018, now + 0.022);
+    voice.gain.gain.linearRampToValueAtTime(0, now + 0.038);
+  }
+
+  public stopDialogueBlip(): void {
+    this.sfxCooldowns.delete('dialogue_blip');
+    if (!this.ctx || !this.blipGain) return;
+    const now = this.ctx.currentTime;
+    this.blipGain.gain.cancelScheduledValues(now);
+    this.blipGain.gain.setValueAtTime(Math.max(0, this.blipGain.gain.value), now);
+    this.blipGain.gain.linearRampToValueAtTime(0, now + 0.008);
   }
 }
 

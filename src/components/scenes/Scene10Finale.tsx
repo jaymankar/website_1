@@ -9,6 +9,7 @@ import { useLive } from '../../context/LiveContext';
 import { useTimeoutRegistry } from '../../hooks/useTimeoutRegistry';
 import { DEFAULT_FINALE_CONFIG } from '../../data/sampleDiary';
 import { diaryAudio } from '../../utils/audio';
+import { shouldStartBirthdayCelebrationAudio } from '../../utils/birthdaySongTiming';
 import { emitCompanion, setCompanionStageHidden } from '../../utils/companionEvents';
 import { formatDaysTogether } from '../../utils/imageCompress';
 import { HappyBirthdayScript } from '../illustrations/HappyBirthdayScript';
@@ -67,6 +68,7 @@ export const Scene10Finale: React.FC<Scene10FinaleProps> = ({ onReplay }) => {
   const ambientLevelRef = useRef<number>(0.06);
   const candleLevelsRef = useRef<number[]>(Array(candleCount).fill(1));
   const celebrationFiredRef = useRef(false);
+  const bdaySongStartedForRunRef = useRef(false);
   const { schedule } = useTimeoutRegistry();
 
   const totalDays = useMemo(() => formatDaysTogether(data.togetherDate), [data.togetherDate]);
@@ -124,28 +126,53 @@ export const Scene10Finale: React.FC<Scene10FinaleProps> = ({ onReplay }) => {
     };
   }, [stopMicPipeline]);
 
-  const startBirthdaySongIfConfigured = useCallback(async () => {
-    const songCfg = finale.birthdaySong;
-    if (!songCfg?.enabled || !songCfg.url) return false;
-    setBdaySongNeedsTap(false);
-    const started = await diaryAudio.playBirthdaySong(songCfg.url, {
-      volume: songCfg.volume ?? 0.85,
-      loop: false,
-      onEnded: () => setBdaySongActive(false),
-      onError: () => {
-        setBdaySongActive(false);
-        setBdaySongNeedsTap(false);
-      },
-    });
-    if (started) {
-      setBdaySongActive(true);
+  const startBirthdaySongIfConfigured = useCallback(
+    async (restart = false) => {
+      const songCfg = finale.birthdaySong;
+      if (!songCfg?.enabled || !songCfg.url) return false;
       setBdaySongNeedsTap(false);
-    } else {
-      setBdaySongActive(false);
-      setBdaySongNeedsTap(true);
+      const started = await diaryAudio.playBirthdaySong(songCfg.url, {
+        volume: songCfg.volume ?? 0.85,
+        loop: false,
+        restart,
+        onEnded: () => setBdaySongActive(false),
+        onError: () => {
+          setBdaySongActive(false);
+          setBdaySongNeedsTap(false);
+        },
+      });
+      if (started) {
+        bdaySongStartedForRunRef.current = true;
+        setBdaySongActive(true);
+        setBdaySongNeedsTap(false);
+      } else {
+        setBdaySongActive(false);
+        setBdaySongNeedsTap(true);
+      }
+      return started;
+    },
+    [finale.birthdaySong]
+  );
+
+  const triggerBirthdaySongAfterCountdown = useCallback(() => {
+    if (
+      !shouldStartBirthdayCelebrationAudio(
+        {
+          hasStartedForRun: bdaySongStartedForRunRef.current,
+          isCurrentlyPlaying: diaryAudio.isBirthdaySongPlaying(),
+        },
+        'countdown_complete'
+      )
+    ) {
+      return;
     }
-    return started;
-  }, [finale.birthdaySong]);
+    bdaySongStartedForRunRef.current = true;
+    if (hasBirthdaySong) {
+      void startBirthdaySongIfConfigured(false);
+    } else {
+      startDiaryMusic();
+    }
+  }, [hasBirthdaySong, startBirthdaySongIfConfigured, startDiaryMusic]);
 
   const fireCelebrationBursts = useCallback(() => {
     if (prefersReducedMotion) return;
@@ -203,17 +230,12 @@ export const Scene10Finale: React.FC<Scene10FinaleProps> = ({ onReplay }) => {
 
     schedule(() => {
       diaryAudio.playChime();
-      if (hasBirthdaySong) {
-        void startBirthdaySongIfConfigured();
-      } else {
-        startDiaryMusic();
-      }
     }, 360);
 
     schedule(() => {
       setStage('cutting');
     }, prefersReducedMotion ? 500 : 1900);
-  }, [candleCount, fireCelebrationBursts, hasBirthdaySong, prefersReducedMotion, schedule, startBirthdaySongIfConfigured, startDiaryMusic, stopMicPipeline]);
+  }, [candleCount, fireCelebrationBursts, prefersReducedMotion, schedule, stopMicPipeline]);
 
   // Animate DrawSVG Happy Birthday script whenever fireworks/lettering appears
   useEffect(() => {
@@ -326,11 +348,14 @@ export const Scene10Finale: React.FC<Scene10FinaleProps> = ({ onReplay }) => {
     setMicStatusNote('');
     setStage('candles');
 
+    // Play the birthday song right when the finale countdown finishes instead of waiting for cake cutting
+    triggerBirthdaySongAfterCountdown();
+
     emitCompanion({
       expression: 'happy',
       message: 'Aankhein band karo, wish mango aur candles bujhao!',
     });
-  }, [candleCount]);
+  }, [candleCount, triggerBirthdaySongAfterCountdown]);
 
   const handleToggleOptionalMic = useCallback(async () => {
     if (micActive) {
@@ -353,6 +378,9 @@ export const Scene10Finale: React.FC<Scene10FinaleProps> = ({ onReplay }) => {
   const handleTapCandle = useCallback(
     (index: number) => {
       if (stage !== 'candles') return;
+      if (hasBirthdaySong && bdaySongNeedsTap && !diaryAudio.isBirthdaySongPlaying()) {
+        void startBirthdaySongIfConfigured(false);
+      }
       diaryAudio.playBlow();
       const next = [...candleLevelsRef.current];
       if ((next[index] ?? 0) <= 0.04) return;
@@ -366,11 +394,14 @@ export const Scene10Finale: React.FC<Scene10FinaleProps> = ({ onReplay }) => {
         completeAllCandles();
       }
     },
-    [completeAllCandles, schedule, stage]
+    [bdaySongNeedsTap, completeAllCandles, hasBirthdaySong, schedule, stage, startBirthdaySongIfConfigured]
   );
 
   const handleBlowAllTap = useCallback(() => {
     if (stage !== 'candles') return;
+    if (hasBirthdaySong && bdaySongNeedsTap && !diaryAudio.isBirthdaySongPlaying()) {
+      void startBirthdaySongIfConfigured(false);
+    }
     diaryAudio.playBlow();
     setBreathStrength(0.9);
     setBlowingFeedback(true);
@@ -398,7 +429,7 @@ export const Scene10Finale: React.FC<Scene10FinaleProps> = ({ onReplay }) => {
         }
       }, prefersReducedMotion ? order * 40 : order * 150);
     });
-  }, [completeAllCandles, prefersReducedMotion, schedule, stage]);
+  }, [bdaySongNeedsTap, completeAllCandles, hasBirthdaySong, prefersReducedMotion, schedule, stage, startBirthdaySongIfConfigured]);
 
   const handleCutComplete = useCallback(() => {
     if (stage === 'surprise') return;
@@ -417,6 +448,7 @@ export const Scene10Finale: React.FC<Scene10FinaleProps> = ({ onReplay }) => {
   const handleReplayCelebration = useCallback(() => {
     stopMicPipeline();
     diaryAudio.stopBirthdaySong(false);
+    bdaySongStartedForRunRef.current = false;
     setBdaySongActive(false);
     setBdaySongNeedsTap(false);
     stopDiaryMusic();
@@ -517,14 +549,14 @@ export const Scene10Finale: React.FC<Scene10FinaleProps> = ({ onReplay }) => {
                 aria-label={visited ? `Go to ${step.mood}` : 'Upcoming surprise'}
                 onClick={() => {
                   if (!visited) return;
-                  if (step.id === 'video' || step.id === 'celebration' || step.id === 'candles') {
+                  if (step.id === 'video') {
                     diaryAudio.stopBirthdaySong(true);
                     setBdaySongActive(false);
                     setBdaySongNeedsTap(false);
-                  }
-                  if (step.id === 'video' || step.id === 'celebration') {
                     stopMicPipeline();
                     stopDiaryMusic();
+                  } else if (step.id === 'celebration') {
+                    stopMicPipeline();
                   }
                   if (step.id === 'candles' || step.id === 'celebration' || step.id === 'video') {
                     celebrationFiredRef.current = false;
@@ -741,6 +773,17 @@ export const Scene10Finale: React.FC<Scene10FinaleProps> = ({ onReplay }) => {
                           <span>{micActive ? 'Turn off mic' : 'Use mic to blow'}</span>
                         </button>
                       )}
+
+                      {hasBirthdaySong && bdaySongNeedsTap && !bdaySongActive && (
+                        <button
+                          type="button"
+                          onClick={() => void startBirthdaySongIfConfigured(false)}
+                          className="linen-btn text-xs py-2.5 px-3.5"
+                        >
+                          <Play className="w-3.5 h-3.5 text-terracotta fill-current" />
+                          <span>Play birthday song</span>
+                        </button>
+                      )}
                     </div>
 
                     {micStatusNote && (
@@ -805,7 +848,7 @@ export const Scene10Finale: React.FC<Scene10FinaleProps> = ({ onReplay }) => {
                               diaryAudio.stopBirthdaySong(true);
                               setBdaySongActive(false);
                             } else {
-                              void startBirthdaySongIfConfigured();
+                              void startBirthdaySongIfConfigured(true);
                             }
                           }}
                           className="linen-btn text-xs py-2.5 px-3.5"
@@ -851,7 +894,7 @@ export const Scene10Finale: React.FC<Scene10FinaleProps> = ({ onReplay }) => {
                               diaryAudio.stopBirthdaySong(true);
                               setBdaySongActive(false);
                             } else {
-                              void startBirthdaySongIfConfigured();
+                              void startBirthdaySongIfConfigured(true);
                             }
                           }}
                           className="linen-btn text-xs py-2.5 px-4 min-h-[44px]"

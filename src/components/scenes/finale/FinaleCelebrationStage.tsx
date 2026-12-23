@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { ArrowRight } from 'lucide-react';
@@ -32,7 +32,6 @@ export const FinaleCelebrationStage: React.FC<FinaleCelebrationStageProps> = ({
   const [arrived, setArrived] = useState(prefersReducedMotion);
   const [lineIdx, setLineIdx] = useState(0);
   const [countdownNum, setCountdownNum] = useState<3 | 2 | 1>(3);
-  const lastSoundIndexRef = useRef(-1);
 
   const lines = useMemo(() => {
     const cleanName = herName?.trim();
@@ -65,10 +64,20 @@ export const FinaleCelebrationStage: React.FC<FinaleCelebrationStageProps> = ({
     return () => window.clearTimeout(t);
   }, [lines, prefersReducedMotion]);
 
-  // Typewriter progression with soft speech cadence
   useEffect(() => {
-    if (phase !== 'talking' || !arrived) return;
+    return () => {
+      diaryAudio.stopDialogueBlip();
+    };
+  }, []);
+
+  // Typewriter progression with soft cartoon speech blip
+  useEffect(() => {
+    if (phase !== 'talking' || !arrived) {
+      diaryAudio.stopDialogueBlip();
+      return;
+    }
     if (prefersReducedMotion) {
+      diaryAudio.stopDialogueBlip();
       setTypedCount(activeLine.length);
       return;
     }
@@ -77,14 +86,8 @@ export const FinaleCelebrationStage: React.FC<FinaleCelebrationStageProps> = ({
     const delay = getTypingCharDelay(ch, 26);
     const t = window.setTimeout(() => {
       const nextCount = Math.min(activeLine.length, typedCount + 1);
+      diaryAudio.playDialogueBlip(ch, typedCount);
       setTypedCount(nextCount);
-      if (
-        (typedCount === 0 || ch === ' ') &&
-        nextCount - lastSoundIndexRef.current >= 9
-      ) {
-        lastSoundIndexRef.current = nextCount;
-        diaryAudio.playTick();
-      }
     }, delay);
     return () => window.clearTimeout(t);
   }, [activeLine, arrived, phase, prefersReducedMotion, typedCount]);
@@ -94,7 +97,7 @@ export const FinaleCelebrationStage: React.FC<FinaleCelebrationStageProps> = ({
     if (phase !== 'talking' || !arrived || isTyping) return;
     const pauseMs = prefersReducedMotion ? 900 : isLastLine ? 2200 : 1650;
     const t = window.setTimeout(() => {
-      lastSoundIndexRef.current = -1;
+      diaryAudio.stopDialogueBlip();
       if (!isLastLine) {
         diaryAudio.playPop();
         const next = lineIdx + 1;
@@ -111,6 +114,7 @@ export const FinaleCelebrationStage: React.FC<FinaleCelebrationStageProps> = ({
   // Animated 3 -> 2 -> 1 countdown with gentle celebration chimes & cake reveal confetti
   useEffect(() => {
     if (phase !== 'countdown') return;
+    diaryAudio.stopDialogueBlip();
     diaryAudio.playChime();
 
     if (countdownNum > 1) {
@@ -140,11 +144,11 @@ export const FinaleCelebrationStage: React.FC<FinaleCelebrationStageProps> = ({
   }, [countdownNum, onComplete, phase, prefersReducedMotion]);
 
   const handleAdvanceAction = () => {
+    diaryAudio.stopDialogueBlip();
     if (isTyping) {
       setTypedCount(activeLine.length);
       return;
     }
-    lastSoundIndexRef.current = -1;
     if (!isLastLine) {
       diaryAudio.playPop();
       const next = lineIdx + 1;
@@ -411,7 +415,10 @@ export const FinaleCelebrationStage: React.FC<FinaleCelebrationStageProps> = ({
         {/* Quiet skip trigger so guests are never stuck waiting */}
         <button
           type="button"
-          onClick={onComplete}
+          onClick={() => {
+            diaryAudio.stopDialogueBlip();
+            onComplete();
+          }}
           className="mt-5 inline-flex items-center gap-1.5 min-h-[44px] px-4 font-mono text-[11px] text-[#5b433a] hover:text-terracotta transition-colors cursor-pointer"
         >
           <span>Skip straight to cake</span>

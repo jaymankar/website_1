@@ -56,6 +56,9 @@ export const WizardLiveStep: React.FC = () => {
     sendEmojiReaction,
     generateResumeCodeForSession,
     revokeSession,
+    guestSessionEnabled,
+    guestSessionSaving,
+    toggleGuestSession,
   } = useLive();
 
   // Auth form state
@@ -376,6 +379,57 @@ export const WizardLiveStep: React.FC = () => {
                 </button>
               </div>
             )}
+
+            {/* Guest Session ON / OFF switch */}
+            <div className="pt-3 border-t border-dashed border-[#3a2a24]/16 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5 min-w-[200px] flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-label text-ink">guest session</span>
+                  <span
+                    className={`inline-block rounded-md px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider border ${
+                      guestSessionEnabled
+                        ? 'bg-[#e3ece0] border-sage-deep/35 text-sage-deep'
+                        : 'bg-[#f4e4e6] border-terracotta/30 text-terracotta'
+                    }`}
+                  >
+                    {guestSessionEnabled ? 'on' : 'off'}
+                  </span>
+                </div>
+                <p className="font-mono text-[11px] text-ink-muted leading-relaxed">
+                  {!activeDiary
+                    ? 'Save or publish your diary first to pause or resume guest link access.'
+                    : guestSessionEnabled
+                    ? 'Guests can open the diary link, enter their PIN, and continue live sessions.'
+                    : 'Paused — new visits and open guest tabs show a quiet break note instead of the diary.'}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={guestSessionEnabled}
+                aria-label={guestSessionEnabled ? 'Turn guest session off' : 'Turn guest session on'}
+                disabled={!activeDiary || guestSessionSaving}
+                onClick={() => void toggleGuestSession(!guestSessionEnabled)}
+                className={`relative inline-flex h-8 w-[76px] shrink-0 items-center rounded-full border px-1.5 transition-colors duration-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                  guestSessionEnabled
+                    ? 'bg-[#8fa68a] border-[#5f785a]/50 justify-end'
+                    : 'bg-[#e6d7c3] border-[#3a2a24]/20 justify-start'
+                }`}
+              >
+                <span
+                  className={`font-mono text-[10px] font-medium uppercase tracking-wider pointer-events-none select-none ${
+                    guestSessionEnabled ? 'mr-auto ml-1.5 text-[#fffdf8]' : 'ml-auto mr-1.5 text-ink-soft'
+                  }`}
+                >
+                  {guestSessionSaving ? '…' : guestSessionEnabled ? 'on' : 'off'}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-6 w-6 rounded-full bg-[#fffdf8] border border-[#3a2a24]/15 shadow-sm transition-transform duration-200"
+                />
+              </button>
+            </div>
           </div>
 
           {/* Dedicated Live Guest Activity overview */}

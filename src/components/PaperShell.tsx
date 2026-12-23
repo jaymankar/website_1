@@ -14,6 +14,7 @@ interface PaperShellProps {
   children: React.ReactNode;
   tint?: 'paper' | 'parchment' | 'linen' | 'rose';
   hideCompanion?: boolean;
+  hideAudioControls?: boolean;
 }
 
 const BG_MAP = {
@@ -27,6 +28,7 @@ export const PaperShell: React.FC<PaperShellProps> = ({
   children,
   tint = 'paper',
   hideCompanion = false,
+  hideAudioControls = false,
 }) => {
   const { mode, muted, toggleMute, volume, setVolume, backToEdit, prefersReducedMotion } = useDiary();
   const { isCloudGuest } = useLive();
@@ -216,43 +218,45 @@ export const PaperShell: React.FC<PaperShellProps> = ({
             </button>
           )}
         </div>
-        <div ref={volumeBoxRef} className="relative pointer-events-auto flex items-center gap-1.5">
-          {showVolumePop && (
-            <div className="absolute top-full right-0 mt-2 flex items-center gap-2 rounded-xl bg-[#fbf6ed]/98 backdrop-blur-sm border border-[#3a2a24]/16 px-3 py-2 shadow-md">
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={muted ? 0 : volume}
-                aria-label="Master sound volume"
-                onChange={(e) => setVolume(Number(e.target.value))}
-                className="w-24 sm:w-28 accent-[#c4694a] cursor-pointer"
-              />
-              <span className="font-mono text-[10px] text-ink-muted tabular-nums w-7 text-right">
-                {muted ? '0%' : `${Math.round(volume * 100)}%`}
-              </span>
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={() => setShowVolumePop((prev) => !prev)}
-            aria-label="Adjust volume"
-            aria-expanded={showVolumePop}
-            className="inline-flex items-center justify-center rounded-lg bg-[#fbf6ed]/92 border border-[#3a2a24]/15 px-2.5 py-1.5 text-[11px] font-mono text-ink-soft hover:text-ink hover:bg-[#fffdf8] shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <span>{muted ? '0%' : `${Math.round(volume * 100)}%`}</span>
-          </button>
-          <button
-            type="button"
-            onClick={toggleMute}
-            aria-label={muted ? 'Unmute sounds' : 'Mute sounds'}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#fbf6ed]/92 border border-[#3a2a24]/15 px-3 py-1.5 text-xs font-mono text-ink-soft hover:text-ink hover:bg-[#fffdf8] shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
-          >
-            {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{muted ? 'muted' : 'sound on'}</span>
-          </button>
-        </div>
+        {!hideAudioControls && (
+          <div ref={volumeBoxRef} className="relative pointer-events-auto flex items-center gap-1.5">
+            {showVolumePop && (
+              <div className="absolute top-full right-0 mt-2 flex items-center gap-2 rounded-xl bg-[#fbf6ed]/98 backdrop-blur-sm border border-[#3a2a24]/16 px-3 py-2 shadow-md">
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={muted ? 0 : volume}
+                  aria-label="Master sound volume"
+                  onChange={(e) => setVolume(Number(e.target.value))}
+                  className="w-24 sm:w-28 accent-[#c4694a] cursor-pointer"
+                />
+                <span className="font-mono text-[10px] text-ink-muted tabular-nums w-7 text-right">
+                  {muted ? '0%' : `${Math.round(volume * 100)}%`}
+                </span>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowVolumePop((prev) => !prev)}
+              aria-label="Adjust volume"
+              aria-expanded={showVolumePop}
+              className="inline-flex items-center justify-center rounded-lg bg-[#fbf6ed]/92 border border-[#3a2a24]/15 px-2.5 py-1.5 text-[11px] font-mono text-ink-soft hover:text-ink hover:bg-[#fffdf8] shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <span>{muted ? '0%' : `${Math.round(volume * 100)}%`}</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={muted ? 'Unmute sounds' : 'Mute sounds'}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#fbf6ed]/92 border border-[#3a2a24]/15 px-3 py-1.5 text-xs font-mono text-ink-soft hover:text-ink hover:bg-[#fffdf8] shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{muted ? 'muted' : 'sound on'}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Main content stage */}
@@ -264,7 +268,7 @@ export const PaperShell: React.FC<PaperShellProps> = ({
       <GiftCompanion hidden={hideCompanion} />
 
       {/* Live non-blocking emoji reactions pushed by creator */}
-      <EmojiReactionOverlay scope="live" />
+      {!hideCompanion && <EmojiReactionOverlay scope="live" />}
 
       {/* Fixed lightweight tiled paper grain overlay */}
       <div className="paper-grain-overlay" aria-hidden="true" />

@@ -9,7 +9,9 @@ import { DiaryProvider, useDiary } from './context/DiaryContext';
 import { LiveProvider, useLive } from './context/LiveContext';
 import { PaperShell } from './components/PaperShell';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { PressedFlowerBloom } from './components/illustrations/HandDrawnSVGs';
 import { ShinchanIntermissionOverlay } from './components/companion/ShinchanIntermissionOverlay';
+import { diaryAudio } from './utils/audio';
 import { shouldShowMoment } from './utils/intermission';
 import type { SceneId, ShinchanMomentConfig, ShinchanMomentId } from './types/diary';
 
@@ -70,8 +72,15 @@ const PAGE_TURN = {
 
 const DiaryStage: React.FC = () => {
   const { data, mode, setMode, scene, setScene, stopDiaryMusic, prefersReducedMotion } = useDiary();
-  const { isCloudGuest, guestLoading, guestError, openingState, guestPinVerified } = useLive();
+  const { isCloudGuest, guestSessionEnabled, guestLoading, guestError, openingState, guestPinVerified } = useLive();
   const showVoiceRoom = data.voiceNote.enabled !== false;
+
+  useEffect(() => {
+    if (isCloudGuest && !guestSessionEnabled) {
+      stopDiaryMusic();
+      diaryAudio.stopBirthdaySong(false);
+    }
+  }, [guestSessionEnabled, isCloudGuest, stopDiaryMusic]);
 
   // Keep CountdownScreen mounted across the opening transition so Shin-chan's wake-up celebration finishes smoothly
   const [holdingCountdown, setHoldingCountdown] = useState(false);
@@ -155,6 +164,33 @@ const DiaryStage: React.FC = () => {
           <p className="font-hand text-3xl text-ink-soft animate-pulse">
             opening your birthday diary…
           </p>
+        </div>
+      </PaperShell>
+    );
+  }
+
+  if (isCloudGuest && !guestSessionEnabled) {
+    return (
+      <PaperShell tint="parchment" hideCompanion hideAudioControls>
+        <div className="min-h-screen w-full flex items-center justify-center px-6 py-12">
+          <motion.div
+            initial={{ opacity: 0, y: 12, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            className="diary-card stitched-inset max-w-md w-full px-8 py-10 text-center space-y-5 bg-[#fbf6ed]/96"
+          >
+            <div className="flex justify-center opacity-85" aria-hidden="true">
+              <PressedFlowerBloom type="rose" size={62} />
+            </div>
+            <div className="space-y-2.5">
+              <p className="font-hand text-3xl sm:text-[34px] text-ink leading-snug">
+                This little diary is taking a quiet break.
+              </p>
+              <p className="font-mono text-xs text-ink-muted tracking-wide">
+                Please come back later.
+              </p>
+            </div>
+          </motion.div>
         </div>
       </PaperShell>
     );

@@ -9,6 +9,7 @@ import {
   fetchGuestBootstrap,
   fetchServerCapabilities,
   patchCreatorEmojiSettings,
+  patchCreatorGuestSession,
   postCreatorEmojiReaction,
   postCreatorMessage,
   postCreatorReaction,
@@ -25,6 +26,7 @@ import {
   updateCreatorControls,
   updateCreatorOpening,
 } from '../services/liveApi';
+import { diaryAudio } from '../utils/audio';
 import type { DiaryData, MascotExpression, SceneId } from '../types/diary';
 import {
   DEFAULT_EMOJI_REACTION_SETTINGS,
@@ -60,6 +62,12 @@ function getGuestUrlParams(): { slug: string; inviteToken: string } | null {
   const inviteToken = params.get('invite')?.trim() ?? '';
   if (!slug) return null;
   return { slug, inviteToken };
+}
+
+function isGuestDisabledError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { payload?: { code?: unknown } };
+  return e.payload?.code === 'GUEST_SESSION_DISABLED';
 }
 
 interface LiveContextValue {
@@ -119,6 +127,9 @@ interface LiveContextValue {
   }) => Promise<{ ok: boolean; deliveredSessions: number; error?: string }>;
   generateResumeCodeForSession: (sessionId: string) => Promise<{ resumeCode: string; expiresAt: string } | null>;
   revokeSession: (sessionId: string) => Promise<void>;
+  guestSessionEnabled: boolean;
+  guestSessionSaving: boolean;
+  toggleGuestSession: (enabled: boolean) => Promise<void>;
 
   // Guest Cloud Session & Authoritative Opening State
   isCloudGuest: boolean;
@@ -176,6 +187,10 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [lastShareUrl, setLastShareUrl] = useState<string | null>(null);
   const [liveBusy, setLiveBusy] = useState(false);
   const [liveError, setLiveError] = useState('');
+  const [guestSessionEnabled, setGuestSessionEnabled] = useState<boolean>(true);
+  const [guestSessionSaving, setGuestSessionSaving] = useState<boolean>(false);
+  const guestSessionEnabledRef = useRef<boolean>(true);
+  guestSessionEnabledRef.current = guestSessionEnabled;
 
   // Guest Session (in-memory Bearer fallback paired with HttpOnly cookie)
   const guestUrlParams = useMemo(() => getGuestUrlParams(), []);
@@ -270,6 +285,7 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setActiveDiary(null);
         setCreatorRealtimeChannel(null);
         setControls(null);
+        setGuestSessionEnabled(true);
         setSessions([]);
         setMessages([]);
         setGuestActivity([]);
@@ -352,6 +368,7 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setActiveDiary(payload.activeDiary);
       setCreatorRealtimeChannel(payload.creatorRealtimeChannel ?? null);
       setControls(payload.controls);
+      setGuestSessionEnabled(payload.guestSessionEnabled ?? true);
       const nextSessions = payload.sessions ?? [];
       const nextMessages = payload.messages ?? [];
       setSessions(nextSessions);
@@ -398,6 +415,7 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!active) return;
         if (res.sessionToken) guestTokenRef.current = res.sessionToken;
         setIsCloudGuest(true);
+        setGuestSessionEnabled(res.guestSessionEnabled ?? true);
         setGuestSlug(res.slug);
         setGuestDiaryId(res.diaryId);
         setGuestSessionId(res.sessionId);
@@ -418,6 +436,14 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
       })
       .catch((err) => {
         if (!active) return;
+        if (isGuestDisabledError(err)) {
+          setIsCloudGuest(true);
+          setGuestSessionEnabled(false);
+          setGuestError('');
+          diaryAudio.stopBirthdaySong(false);
+          diaryAudio.stopMusic();
+          return;
+        }
         setGuestError(err instanceof Error ? err.message : 'Unable to open this birthday link.');
       })
       .finally(() => {
@@ -433,6 +459,7 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!isCloudGuest || !guestSessionId) return null;
     try {
       const fresh = await fetchGuestBootstrap(guestTokenRef.current, lastMessageAtRef.current ?? undefined);
+      setGuestSessionEnabled(fresh.guestSessionEnabled ?? true);
       applyServerClock(fresh.serverNow);
       if (fresh.openingState) setOpeningState(fresh.openingState);
       if (fresh.reactionSettings) setReactionSettings(fresh.reactionSettings);
@@ -446,7 +473,12 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
         );
       }
       return fresh.openingState ?? null;
-    } catch {
+    } catch (err) {
+      if (isGuestDisabledError(err)) {
+        setGuestSessionEnabled(false);
+        diaryAudio.stopBirthdaySong(false);
+        diaryAudio.stopMusic();
+      }
       return null;
     }
   }, [applyServerClock, guestSessionId, isCloudGuest, patchData]);
@@ -469,14 +501,18 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // 4. Report guest scene progress & update visited chapters (throttled on change)
   useEffect(() => {
-    if (!isCloudGuest || !guestSessionId || mode !== 'gift') return;
+    if (!isCloudGuest || !guestSessionId || mode !== 'gift' || !guestSessionEnabled) return;
     setVisitedScenes((prev) => mergeVisitedScenes(prev, scene));
     if (lastProgressRef.current === scene) return;
     lastProgressRef.current = scene;
-    void postGuestProgress(guestTokenRef.current, scene).catch(() => {
-      // Non-fatal progress sync blip
+    void postGuestProgress(guestTokenRef.current, scene).catch((err) => {
+      if (isGuestDisabledError(err)) {
+        setGuestSessionEnabled(false);
+        diaryAudio.stopBirthdaySong(false);
+        diaryAudio.stopMusic();
+      }
     });
-  }, [guestSessionId, isCloudGuest, mode, scene]);
+  }, [guestSessionEnabled, guestSessionId, isCloudGuest, mode, scene]);
 
   // Sync guest presence visitedScenes whenever guest navigates
   useEffect(() => {
@@ -517,6 +553,12 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const next = (payload as { reactionSettings?: EmojiReactionSettings })?.reactionSettings;
             if (next && typeof next.enabled === 'boolean') {
               setReactionSettings(next);
+            }
+          })
+          .on('broadcast', { event: 'guest_session_state' }, ({ payload }) => {
+            const enabled = (payload as { enabled?: unknown })?.enabled;
+            if (typeof enabled === 'boolean') {
+              setGuestSessionEnabled(enabled);
             }
           })
           .on('broadcast', { event: 'guest_activity' }, ({ payload }) => {
@@ -768,6 +810,17 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .on('broadcast', { event: 'diary_updated' }, () => {
         void refreshGuestOpeningState();
       })
+      .on('broadcast', { event: 'guest_session_state' }, ({ payload }) => {
+        const enabled = (payload as { enabled?: unknown })?.enabled;
+        if (typeof enabled !== 'boolean') return;
+        setGuestSessionEnabled(enabled);
+        if (!enabled) {
+          diaryAudio.stopBirthdaySong(false);
+          diaryAudio.stopMusic();
+        } else {
+          void refreshGuestOpeningState();
+        }
+      })
       .on('broadcast', { event: 'session_revoked' }, () => {
         setGuestError('This invite session was closed by the sender.');
         setGuestPinVerified(false);
@@ -782,6 +835,7 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (wasReconnect) {
             void fetchGuestBootstrap(guestTokenRef.current, lastMessageAtRef.current ?? undefined)
               .then((fresh) => {
+                setGuestSessionEnabled(fresh.guestSessionEnabled ?? true);
                 applyServerClock(fresh.serverNow);
                 if (fresh.openingState) setOpeningState(fresh.openingState);
                 if (fresh.reactionSettings) setReactionSettings(fresh.reactionSettings);
@@ -792,8 +846,12 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   );
                 }
               })
-              .catch(() => {
-                // ignore reconnect delta blip
+              .catch((err) => {
+                if (isGuestDisabledError(err)) {
+                  setGuestSessionEnabled(false);
+                  diaryAudio.stopBirthdaySong(false);
+                  diaryAudio.stopMusic();
+                }
               });
           }
         } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
@@ -1113,6 +1171,26 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [activeDiary?.id, creatorAccessToken]
   );
 
+  const toggleGuestSession = useCallback(
+    async (enabled: boolean) => {
+      if (!creatorAccessToken || !activeDiary?.id) return;
+      setLiveError('');
+      const prev = guestSessionEnabledRef.current;
+      setGuestSessionEnabled(enabled);
+      setGuestSessionSaving(true);
+      try {
+        const res = await patchCreatorGuestSession(creatorAccessToken, activeDiary.id, enabled);
+        setGuestSessionEnabled(res.guestSessionEnabled);
+      } catch (err) {
+        setGuestSessionEnabled(prev);
+        setLiveError(err instanceof Error ? err.message : 'Could not update guest session state.');
+      } finally {
+        setGuestSessionSaving(false);
+      }
+    },
+    [activeDiary?.id, creatorAccessToken]
+  );
+
   // Guest actions
   const recoverGuestWithCode = useCallback(
     async (slug: string, code: string): Promise<boolean> => {
@@ -1122,6 +1200,7 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const res = await startOrRecoverGuestSession({ slug, resumeCode: code });
         if (res.sessionToken) guestTokenRef.current = res.sessionToken;
         setIsCloudGuest(true);
+        setGuestSessionEnabled(res.guestSessionEnabled ?? true);
         setGuestSlug(res.slug);
         setGuestDiaryId(res.diaryId);
         setGuestSessionId(res.sessionId);
@@ -1139,6 +1218,14 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setScene((res.pinVerified ? Math.max(1, res.currentScene) : 0) as SceneId);
         return true;
       } catch (err) {
+        if (isGuestDisabledError(err)) {
+          setIsCloudGuest(true);
+          setGuestSessionEnabled(false);
+          setGuestError('');
+          diaryAudio.stopBirthdaySong(false);
+          diaryAudio.stopMusic();
+          return false;
+        }
         setGuestError(err instanceof Error ? err.message : 'Recovery code failed.');
         return false;
       } finally {
@@ -1160,6 +1247,11 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (res.controls) setControls(res.controls);
         return { ok: true };
       } catch (err) {
+        if (isGuestDisabledError(err)) {
+          setGuestSessionEnabled(false);
+          diaryAudio.stopBirthdaySong(false);
+          diaryAudio.stopMusic();
+        }
         return {
           ok: false,
           error: err instanceof Error ? err.message : 'Incorrect PIN.',
@@ -1210,6 +1302,11 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { aiError: res.aiError };
       } catch (err) {
         setMessages((prev) => markOptimisticMessageFailed(prev, clientMessageId));
+        if (isGuestDisabledError(err)) {
+          setGuestSessionEnabled(false);
+          diaryAudio.stopBirthdaySong(false);
+          diaryAudio.stopMusic();
+        }
         throw err;
       }
     },
@@ -1222,7 +1319,7 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
       sceneIndex?: number,
       label?: string
     ) => {
-      if (!isCloudGuest || !guestSessionIdRef.current) return;
+      if (!isCloudGuest || !guestSessionIdRef.current || !guestSessionEnabledRef.current) return;
       // Deduplicate one-shot milestone events per session so Creator timeline stays clean
       if (kind !== 'scene_viewed') {
         const key = `${guestSessionIdRef.current}:${kind}:${sceneIndex ?? ''}`;
@@ -1232,8 +1329,12 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (typeof sceneIndex === 'number') {
         setVisitedScenes((prev) => mergeVisitedScenes(prev, sceneIndex));
       }
-      void postGuestActivity(guestTokenRef.current, { kind, sceneIndex, label }).catch(() => {
-        // Non-fatal activity event blip
+      void postGuestActivity(guestTokenRef.current, { kind, sceneIndex, label }).catch((err) => {
+        if (isGuestDisabledError(err)) {
+          setGuestSessionEnabled(false);
+          diaryAudio.stopBirthdaySong(false);
+          diaryAudio.stopMusic();
+        }
       });
     },
     [isCloudGuest]
@@ -1300,6 +1401,9 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
       sendEmojiReaction,
       generateResumeCodeForSession,
       revokeSession,
+      guestSessionEnabled,
+      guestSessionSaving,
+      toggleGuestSession,
       isCloudGuest,
       guestSlug,
       guestSessionId,
@@ -1329,7 +1433,9 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
       guestLoading,
       guestOnlineCount,
       guestPinVerified,
+      guestSessionEnabled,
       guestSessionId,
+      guestSessionSaving,
       guestSlug,
       isCloudGuest,
       lastShareUrl,
@@ -1359,6 +1465,7 @@ export const LiveProvider: React.FC<{ children: React.ReactNode }> = ({ children
       signOutCreator,
       signUpCreator,
       supabaseReady,
+      toggleGuestSession,
       unlockCloudGuestPin,
       updateEmojiSettings,
       updateOpeningControls,

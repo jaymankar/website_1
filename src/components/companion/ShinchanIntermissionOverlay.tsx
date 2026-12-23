@@ -87,6 +87,7 @@ export const ShinchanIntermissionOverlay: React.FC<ShinchanIntermissionOverlayPr
 
   // Reset state and play gentle entrance cue whenever a moment appears
   useEffect(() => {
+    diaryAudio.stopDialogueBlip();
     setLineIndex(0);
     setTypedCount(prefersReducedMotion ? (lines[0]?.length ?? 0) : 0);
     setChoiceState('none');
@@ -99,9 +100,17 @@ export const ShinchanIntermissionOverlay: React.FC<ShinchanIntermissionOverlayPr
     else diaryAudio.playWaveGreeting();
   }, [moment.animation, moment.id, prefersReducedMotion, lines]);
 
-  // Typewriter character scheduler with punctuation pauses
+  // Stop any lingering dialogue blip cleanly when the overlay closes or unmounts
+  useEffect(() => {
+    return () => {
+      diaryAudio.stopDialogueBlip();
+    };
+  }, []);
+
+  // Typewriter character scheduler with punctuation pauses & synchronized blip
   useEffect(() => {
     if (prefersReducedMotion) {
+      diaryAudio.stopDialogueBlip();
       setTypedCount(activeText.length);
       return;
     }
@@ -109,6 +118,7 @@ export const ShinchanIntermissionOverlay: React.FC<ShinchanIntermissionOverlayPr
     const ch = activeText[typedCount] ?? '';
     const delay = getTypingCharDelay(ch, moment.typingSpeedMs);
     const id = window.setTimeout(() => {
+      diaryAudio.playDialogueBlip(ch, typedCount);
       setTypedCount((c) => Math.min(activeText.length, c + 1));
     }, delay);
     return () => window.clearTimeout(id);
@@ -132,10 +142,12 @@ export const ShinchanIntermissionOverlay: React.FC<ShinchanIntermissionOverlayPr
 
   const revealOrAdvance = useCallback(() => {
     if (isTyping) {
+      diaryAudio.stopDialogueBlip();
       setTypedCount(activeText.length);
       return;
     }
     if (responseText === null && !isLastLine) {
+      diaryAudio.stopDialogueBlip();
       diaryAudio.playTick();
       const next = lineIndex + 1;
       setLineIndex(next);
@@ -213,13 +225,17 @@ export const ShinchanIntermissionOverlay: React.FC<ShinchanIntermissionOverlayPr
       aria-modal="true"
       aria-label={moment.label}
       onClick={(e) => {
-        if (e.target === e.currentTarget && onClose) onClose();
+        if (e.target === e.currentTarget && onClose) {
+          diaryAudio.stopDialogueBlip();
+          onClose();
+        }
       }}
     >
       {/* Subtle skip link tucked away so guests never feel stuck */}
       <button
         type="button"
         onClick={() => {
+          diaryAudio.stopDialogueBlip();
           diaryAudio.playSoftPop();
           if (onClose) onClose();
           else onContinue('continue');
@@ -358,6 +374,7 @@ export const ShinchanIntermissionOverlay: React.FC<ShinchanIntermissionOverlayPr
                   <button
                     type="button"
                     onClick={() => {
+                      diaryAudio.stopDialogueBlip();
                       diaryAudio.playTick();
                       const next = lineIndex + 1;
                       setLineIndex(next);
@@ -439,6 +456,7 @@ export const ShinchanIntermissionOverlay: React.FC<ShinchanIntermissionOverlayPr
                   <button
                     type="button"
                     onClick={() => {
+                      diaryAudio.stopDialogueBlip();
                       diaryAudio.playPaperRustle();
                       onContinue(choiceState === 'none' ? 'continue' : choiceState);
                     }}

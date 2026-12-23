@@ -176,6 +176,7 @@ export interface GuestBootstrapResponse {
   serverNow?: string;
   openingState?: OpeningStatePayload;
   reactionSettings?: EmojiReactionSettings;
+  guestSessionEnabled?: boolean;
 }
 
 export interface PresenceEntry {

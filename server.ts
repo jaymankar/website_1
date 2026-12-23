@@ -37,6 +37,10 @@ import {
   verifyMutationOrigin,
   verifyPin,
 } from './server/security.ts';
+import {
+  evaluateGuestAccessGate,
+  extractGuestSessionEnabled,
+} from './server/guestAccess.ts';
 import type { CountdownConfig, DiaryData, MascotExpression } from './src/types/diary.ts';
 import { evaluateOpeningState } from './src/utils/countdownTime.ts';
 
@@ -456,16 +460,41 @@ const diaryOwnerCache = new Map<string, { ownerId: string; expiresAt: number }>(
 const reactionSettingsCache = new Map<string, { settings: ReactionSettingsRecord; expiresAt: number }>();
 const activeSessionsCache = new Map<string, { sessionIds: string[]; expiresAt: number }>();
 const openingConfigCache = new Map<string, { countdown: Record<string, unknown> | null; expiresAt: number }>();
+const guestSessionEnabledCache = new Map<string, { enabled: boolean; expiresAt: number }>();
 
 function invalidateDiaryCache(diaryId: string, clearOwner = false): void {
   reactionSettingsCache.delete(diaryId);
   activeSessionsCache.delete(diaryId);
   openingConfigCache.delete(diaryId);
+  guestSessionEnabledCache.delete(diaryId);
   if (clearOwner) diaryOwnerCache.delete(diaryId);
 }
 
 function setCachedReactionSettings(diaryId: string, settings: ReactionSettingsRecord): void {
   reactionSettingsCache.set(diaryId, { settings, expiresAt: Date.now() + META_CACHE_TTL_MS });
+}
+
+function setCachedGuestSessionEnabled(diaryId: string, enabled: boolean): void {
+  guestSessionEnabledCache.set(diaryId, { enabled, expiresAt: Date.now() + META_CACHE_TTL_MS });
+}
+
+async function getCachedGuestSessionEnabled(diaryId: string): Promise<boolean> {
+  const cached = guestSessionEnabledCache.get(diaryId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.enabled;
+  }
+  const admin = getSupabaseAdmin();
+  if (!admin) return true;
+  const { data: cfgRow } = await admin
+    .from('diary_configs')
+    .select('draft_data, published_data')
+    .eq('diary_id', diaryId)
+    .maybeSingle();
+  const enabled = extractGuestSessionEnabled(
+    (cfgRow?.published_data ?? cfgRow?.draft_data ?? null) as Record<string, unknown> | null
+  );
+  setCachedGuestSessionEnabled(diaryId, enabled);
+  return enabled;
 }
 
 function setCachedOpeningCountdown(diaryId: string, rawData: Record<string, unknown> | null): void {
@@ -789,8 +818,12 @@ app.get('/api/creator/diaries', async (req: Request, res: Response) => {
   const reactionSettings = extractReactionSettings(
     (configRow?.draft_data ?? configRow?.published_data ?? null) as Record<string, unknown> | null
   );
+  const guestSessionEnabled = extractGuestSessionEnabled(
+    (configRow?.draft_data ?? configRow?.published_data ?? null) as Record<string, unknown> | null
+  );
   diaryOwnerCache.set(activeDiary.id, { ownerId: creator.id, expiresAt: Date.now() + META_CACHE_TTL_MS });
   setCachedReactionSettings(activeDiary.id, reactionSettings);
+  setCachedGuestSessionEnabled(activeDiary.id, guestSessionEnabled);
 
   res.json({
     diaries,
@@ -808,6 +841,7 @@ app.get('/api/creator/diaries', async (req: Request, res: Response) => {
     version: configRow?.version ?? 1,
     openingState: computeOpeningState(publishedObj),
     reactionSettings,
+    guestSessionEnabled,
     creatorRealtimeChannel: getCreatorTopic(activeDiary.id, creator.id),
   });
 });
@@ -918,9 +952,13 @@ app.post('/api/creator/diaries', async (req: Request, res: Response) => {
   const preservedReactionSettings = extractReactionSettings(
     (existingCfg?.draft_data ?? existingCfg?.published_data ?? null) as Record<string, unknown> | null
   );
+  const preservedGuestSessionEnabled = extractGuestSessionEnabled(
+    (existingCfg?.draft_data ?? existingCfg?.published_data ?? null) as Record<string, unknown> | null
+  );
   const draftPayloadToSave = {
     ...(draftData as Record<string, unknown>),
     reactionSettings: preservedReactionSettings,
+    guestSessionEnabled: preservedGuestSessionEnabled,
   };
 
   const { error: cfgUpsertErr } = await admin.from('diary_configs').upsert(
@@ -1034,13 +1072,18 @@ app.post('/api/creator/diaries/:id/publish', async (req: Request, res: Response)
   const preservedReactionSettings = extractReactionSettings(
     (cfgRow?.draft_data ?? cfgRow?.published_data ?? null) as Record<string, unknown> | null
   );
+  const preservedGuestSessionEnabled = extractGuestSessionEnabled(
+    (cfgRow?.draft_data ?? cfgRow?.published_data ?? null) as Record<string, unknown> | null
+  );
   const draftPayloadToSave = {
     ...(draftData as Record<string, unknown>),
     reactionSettings: preservedReactionSettings,
+    guestSessionEnabled: preservedGuestSessionEnabled,
   };
   const publishedPayloadToSave = {
     ...(sanitizedSnapshot as Record<string, unknown>),
     reactionSettings: preservedReactionSettings,
+    guestSessionEnabled: preservedGuestSessionEnabled,
   };
 
   const { error: cfgWriteErr } = await admin.from('diary_configs').upsert(
@@ -1060,6 +1103,7 @@ app.post('/api/creator/diaries/:id/publish', async (req: Request, res: Response)
   invalidateDiaryCache(diaryId);
   diaryOwnerCache.set(diaryId, { ownerId: creator.id, expiresAt: Date.now() + META_CACHE_TTL_MS });
   setCachedReactionSettings(diaryId, preservedReactionSettings);
+  setCachedGuestSessionEnabled(diaryId, preservedGuestSessionEnabled);
 
   void broadcastToActiveGuestSessions(diaryId, 'diary_updated', {
     version: (cfgRow?.version ?? 0) + 1,
@@ -1118,6 +1162,76 @@ app.patch('/api/creator/diaries/:id/controls', async (req: Request, res: Respons
 
   void broadcastToActiveGuestSessions(diaryId, 'runtime_controls', saved, null, creator.id);
   res.json({ controls: saved });
+});
+
+app.patch('/api/creator/diaries/:id/guest-session', async (req: Request, res: Response) => {
+  const creator = await requireCreator(req, res);
+  if (!creator) return;
+  const admin = getSupabaseAdmin()!;
+  const diaryId = req.params.id;
+
+  const { data: diary, error: diaryErr } = await admin
+    .from('diaries')
+    .select('id, owner_id')
+    .eq('id', diaryId)
+    .maybeSingle();
+  if (diaryErr) {
+    sendDbError(res, 'PATCH /api/creator/diaries/:id/guest-session (lookup)', diaryErr, 'Could not verify diary ownership.');
+    return;
+  }
+  if (!diary || diary.owner_id !== creator.id) {
+    res.status(404).json({ error: 'Diary not found.' });
+    return;
+  }
+
+  if (typeof req.body?.enabled !== 'boolean') {
+    res.status(400).json({ error: 'enabled boolean is required.' });
+    return;
+  }
+  const enabled = req.body.enabled;
+
+  const { data: cfgRow, error: readErr } = await admin
+    .from('diary_configs')
+    .select('draft_data, published_data, version')
+    .eq('diary_id', diaryId)
+    .maybeSingle();
+  if (readErr) {
+    sendDbError(res, 'PATCH /api/creator/diaries/:id/guest-session (read)', readErr, 'Could not read guest session setting.');
+    return;
+  }
+
+  const currentDraft = (cfgRow?.draft_data ?? {}) as Record<string, unknown>;
+  const currentPublished = (cfgRow?.published_data ?? null) as Record<string, unknown> | null;
+
+  const nextDraft = { ...currentDraft, guestSessionEnabled: enabled };
+  const nextPublished = currentPublished
+    ? { ...currentPublished, guestSessionEnabled: enabled }
+    : null;
+
+  const { error: saveErr } = await admin.from('diary_configs').upsert(
+    {
+      diary_id: diaryId,
+      draft_data: nextDraft,
+      ...(nextPublished ? { published_data: nextPublished } : {}),
+      version: (cfgRow?.version ?? 0) + 1,
+    },
+    { onConflict: 'diary_id' }
+  );
+  if (saveErr) {
+    sendDbError(res, 'PATCH /api/creator/diaries/:id/guest-session (save)', saveErr, 'Could not update guest session state.');
+    return;
+  }
+
+  setCachedGuestSessionEnabled(diaryId, enabled);
+  void broadcastToActiveGuestSessions(
+    diaryId,
+    'guest_session_state',
+    { enabled },
+    null,
+    creator.id
+  );
+
+  res.json({ ok: true, guestSessionEnabled: enabled });
 });
 
 app.post('/api/creator/diaries/:id/messages', async (req: Request, res: Response) => {
@@ -1760,6 +1874,14 @@ app.post('/api/guest/session', async (req: Request, res: Response) => {
   let resolved = await resolveGuestSession(req, slug);
   let issuedToken: string | null = null;
 
+  if (resolved) {
+    const gate = evaluateGuestAccessGate(await getCachedGuestSessionEnabled(resolved.diary.id));
+    if (!gate.allowed) {
+      res.status(gate.status).json(gate.body);
+      return;
+    }
+  }
+
   // 2. Try cross-device recovery code
   if (!resolved && resumeCode) {
     const { data: diary } = await admin
@@ -1770,6 +1892,12 @@ app.post('/api/guest/session', async (req: Request, res: Response) => {
       .maybeSingle();
 
     if (diary) {
+      const gate = evaluateGuestAccessGate(await getCachedGuestSessionEnabled(diary.id));
+      if (!gate.allowed) {
+        res.status(gate.status).json(gate.body);
+        return;
+      }
+
       const codeHash = hashLookupToken(resumeCode);
       const { data: matched } = await admin
         .from('diary_guest_sessions')
@@ -1852,6 +1980,12 @@ app.post('/api/guest/session', async (req: Request, res: Response) => {
       return;
     }
 
+    const gate = evaluateGuestAccessGate(await getCachedGuestSessionEnabled(diary.id));
+    if (!gate.allowed) {
+      res.status(gate.status).json(gate.body);
+      return;
+    }
+
     issuedToken = generateOpaqueToken(32);
     const { data: created, error } = await admin
       .from('diary_guest_sessions')
@@ -1904,6 +2038,20 @@ app.post('/api/guest/session', async (req: Request, res: Response) => {
   }
 
   if (!resolved) {
+    // Also block direct URL visits cleanly when the published diary is paused
+    const { data: publishedDiary } = await admin
+      .from('diaries')
+      .select('id')
+      .eq('slug', slug)
+      .eq('status', 'published')
+      .maybeSingle();
+    if (publishedDiary) {
+      const gate = evaluateGuestAccessGate(await getCachedGuestSessionEnabled(publishedDiary.id));
+      if (!gate.allowed) {
+        res.status(gate.status).json(gate.body);
+        return;
+      }
+    }
     res.status(401).json({ error: 'A valid invite link or recovery code is required.' });
     return;
   }
@@ -1963,6 +2111,7 @@ app.post('/api/guest/session', async (req: Request, res: Response) => {
     serverNow: new Date(nowMs).toISOString(),
     openingState,
     reactionSettings: extractReactionSettings(rawPublished),
+    guestSessionEnabled: true,
   });
 });
 
@@ -2091,6 +2240,12 @@ app.post('/api/guest/unlock', async (req: Request, res: Response) => {
     return;
   }
 
+  const unlockGate = evaluateGuestAccessGate(await getCachedGuestSessionEnabled(resolved.diary.id));
+  if (!unlockGate.allowed) {
+    res.status(unlockGate.status).json(unlockGate.body);
+    return;
+  }
+
   const { data: openCfg } = await admin
     .from('diary_configs')
     .select('published_data')
@@ -2207,6 +2362,12 @@ app.get('/api/guest/bootstrap', async (req: Request, res: Response) => {
     return;
   }
 
+  const bootstrapGate = evaluateGuestAccessGate(await getCachedGuestSessionEnabled(resolved.diary.id));
+  if (!bootstrapGate.allowed) {
+    res.status(bootstrapGate.status).json(bootstrapGate.body);
+    return;
+  }
+
   const since = typeof req.query.since === 'string' ? req.query.since : null;
   let msgQuery = admin
     .from('diary_messages')
@@ -2257,6 +2418,7 @@ app.get('/api/guest/bootstrap', async (req: Request, res: Response) => {
     serverNow: new Date(nowMs).toISOString(),
     openingState,
     reactionSettings: extractReactionSettings(rawPublished),
+    guestSessionEnabled: true,
   });
 });
 
@@ -2274,6 +2436,12 @@ app.post('/api/guest/progress', async (req: Request, res: Response) => {
   const resolved = await resolveGuestSession(req);
   if (!resolved) {
     res.status(401).json({ error: 'Guest session expired or revoked.' });
+    return;
+  }
+
+  const progressGate = evaluateGuestAccessGate(await getCachedGuestSessionEnabled(resolved.diary.id));
+  if (!progressGate.allowed) {
+    res.status(progressGate.status).json(progressGate.body);
     return;
   }
 
@@ -2311,6 +2479,12 @@ app.post('/api/guest/activity', async (req: Request, res: Response) => {
   const resolved = await resolveGuestSession(req);
   if (!resolved) {
     res.status(401).json({ error: 'Guest session expired or revoked.' });
+    return;
+  }
+
+  const activityGate = evaluateGuestAccessGate(await getCachedGuestSessionEnabled(resolved.diary.id));
+  if (!activityGate.allowed) {
+    res.status(activityGate.status).json(activityGate.body);
     return;
   }
 
@@ -2364,6 +2538,12 @@ app.post('/api/guest/messages', async (req: Request, res: Response) => {
   const resolved = await resolveGuestSession(req);
   if (!resolved) {
     res.status(401).json({ error: 'Guest session expired or revoked.' });
+    return;
+  }
+
+  const msgGate = evaluateGuestAccessGate(await getCachedGuestSessionEnabled(resolved.diary.id));
+  if (!msgGate.allowed) {
+    res.status(msgGate.status).json(msgGate.body);
     return;
   }
 
