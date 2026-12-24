@@ -114,6 +114,16 @@ describe('intermission pure helpers', () => {
     assert.equal(getAdjacentGuestScene(9, 'prev', false), 6);
     assert.equal(getAdjacentGuestScene(0, 'prev', false), null);
     assert.equal(getAdjacentGuestScene(10, 'next', false), null);
+
+    const noQuiz = getOrderedGuestScenes(true, false);
+    assert.deepEqual(noQuiz, [0, 1, 2, 3, 4, 5, 7, 9, 8, 10]);
+    assert.equal(getAdjacentGuestScene(5, 'next', true, false), 7);
+    assert.equal(getAdjacentGuestScene(7, 'prev', true, false), 5);
+
+    const neitherOptional = getOrderedGuestScenes(false, false);
+    assert.deepEqual(neitherOptional, [0, 1, 2, 3, 4, 5, 9, 8, 10]);
+    assert.equal(getAdjacentGuestScene(5, 'next', false, false), 9);
+    assert.equal(getAdjacentGuestScene(9, 'prev', false, false), 5);
   });
 
   it('looks up customizable chapter metadata safely', () => {

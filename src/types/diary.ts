@@ -245,6 +245,7 @@ export interface DiaryData {
   notes: string[];
   promises: PromiseItem[];
   quiz: QuizQuestion[];
+  quizEnabled?: boolean;
   letter: string;
   ps: string;
   voiceNote: VoiceNoteData;

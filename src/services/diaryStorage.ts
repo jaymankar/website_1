@@ -342,6 +342,7 @@ export function normalizeDiaryData(raw?: Partial<DiaryData> | null): DiaryData {
     quiz: Array.isArray(raw.quiz)
       ? raw.quiz.filter((q) => q && typeof q.id === 'string' && Array.isArray(q.options) && q.options.length === 4)
       : SAMPLE_DIARY_DATA.quiz,
+    quizEnabled: typeof raw.quizEnabled === 'boolean' ? raw.quizEnabled : true,
     letter: typeof raw.letter === 'string' ? raw.letter : SAMPLE_DIARY_DATA.letter,
     ps: typeof raw.ps === 'string' ? raw.ps : SAMPLE_DIARY_DATA.ps,
     voiceNote:

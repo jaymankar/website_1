@@ -56,22 +56,24 @@ export function validateDiaryConfig(data: DiaryData): DiaryValidationIssue[] {
     });
   }
 
-  if (data.quiz.length === 0) {
-    issues.push({
-      field: 'quiz',
-      step: 4,
-      message: 'Quiz has no questions — guests can skip straight past it.',
-      severity: 'warning',
-    });
-  } else {
-    const emptyQuestionIdx = data.quiz.findIndex((q) => !q.question.trim());
-    if (emptyQuestionIdx >= 0) {
+  if (data.quizEnabled !== false) {
+    if (data.quiz.length === 0) {
       issues.push({
         field: 'quiz',
         step: 4,
-        message: `Quiz question ${emptyQuestionIdx + 1} is empty.`,
+        message: 'Quiz has no questions — guests can skip straight past it.',
         severity: 'warning',
       });
+    } else {
+      const emptyQuestionIdx = data.quiz.findIndex((q) => !q.question.trim());
+      if (emptyQuestionIdx >= 0) {
+        issues.push({
+          field: 'quiz',
+          step: 4,
+          message: `Quiz question ${emptyQuestionIdx + 1} is empty.`,
+          severity: 'warning',
+        });
+      }
     }
   }
 

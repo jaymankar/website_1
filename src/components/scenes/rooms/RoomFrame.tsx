@@ -66,10 +66,11 @@ export const RoomFrame: React.FC<RoomFrameProps> = ({
   children,
 }) => {
   const { data } = useDiary();
-  const visibleRooms =
-    data.voiceNote.enabled === false
-      ? ROOM_META.filter((r) => r.scene !== 7)
-      : ROOM_META;
+  const visibleRooms = ROOM_META.filter((r) => {
+    if (r.scene === 6 && data.quizEnabled === false) return false;
+    if (r.scene === 7 && data.voiceNote.enabled === false) return false;
+    return true;
+  });
   const currentIdx = Math.max(
     0,
     visibleRooms.findIndex((r) => r.scene === sceneNumber)

@@ -71,6 +71,7 @@ const LivePreviewStage: React.FC<{
   onOpenFromCountdown: () => void;
 }> = ({ previewPhase, resetKey, onOpenFromCountdown }) => {
   const { data, scene, setScene, prefersReducedMotion } = useDiary();
+  const showQuizRoom = data.quizEnabled !== false;
   const showVoiceRoom = data.voiceNote.enabled !== false;
 
   const [seenMoments, setSeenMoments] = useState<ShinchanMomentId[]>([]);
@@ -105,10 +106,12 @@ const LivePreviewStage: React.FC<{
   }, [activeIntermission, setScene]);
 
   useEffect(() => {
-    if (scene === 7 && !showVoiceRoom) {
+    if (scene === 6 && !showQuizRoom) {
+      setScene(showVoiceRoom ? 7 : 9);
+    } else if (scene === 7 && !showVoiceRoom) {
       setScene(9);
     }
-  }, [scene, setScene, showVoiceRoom]);
+  }, [scene, setScene, showQuizRoom, showVoiceRoom]);
 
   return (
     <div className="relative w-full min-h-full bg-[#f7efe2] overflow-y-auto overflow-x-hidden">
@@ -139,8 +142,17 @@ const LivePreviewStage: React.FC<{
         ) : scene === 4 ? (
           <Room4Garden onBack={() => setScene(3)} onNext={() => setScene(5)} />
         ) : scene === 5 ? (
-          <Room5Ribbons onBack={() => setScene(4)} onNext={() => setScene(6)} />
-        ) : scene === 6 ? (
+          <Room5Ribbons
+            onBack={() => setScene(4)}
+            onNext={() =>
+              showQuizRoom
+                ? setScene(6)
+                : showVoiceRoom
+                ? setScene(7)
+                : navigateWithMoment('beforePromises', 9)
+            }
+          />
+        ) : scene === 6 && showQuizRoom ? (
           <Room6Quiz
             onBack={() => setScene(5)}
             onNext={() =>
@@ -149,12 +161,12 @@ const LivePreviewStage: React.FC<{
           />
         ) : scene === 7 && showVoiceRoom ? (
           <Room7RecordPlayer
-            onBack={() => setScene(6)}
+            onBack={() => setScene(showQuizRoom ? 6 : 5)}
             onNext={() => navigateWithMoment('beforePromises', 9)}
           />
         ) : scene === 9 ? (
           <Room9Promises
-            onBack={() => setScene(showVoiceRoom ? 7 : 6)}
+            onBack={() => setScene(showVoiceRoom ? 7 : showQuizRoom ? 6 : 5)}
             onNext={() => navigateWithMoment('beforeLetter', 8)}
           />
         ) : scene === 8 ? (
@@ -202,18 +214,29 @@ export const LivePreviewModal: React.FC<LivePreviewModalProps> = ({
   const [previewPhase, setPreviewPhase] = useState<'before' | 'after'>('after');
   const [previewScene, setPreviewScene] = useState<SceneId>(initialScene);
   const [resetKey, setResetKey] = useState(0);
+  const showQuizRoom = data.quizEnabled !== false;
   const showVoiceRoom = data.voiceNote.enabled !== false;
-  const visibleScenes = showVoiceRoom
-    ? PREVIEW_SCENES
-    : PREVIEW_SCENES.filter((s) => s.id !== 7);
+  const visibleScenes = PREVIEW_SCENES.filter((s) => {
+    if (s.id === 6 && !showQuizRoom) return false;
+    if (s.id === 7 && !showVoiceRoom) return false;
+    return true;
+  });
 
   useEffect(() => {
     if (open) {
       setPreviewPhase('after');
-      setPreviewScene(!showVoiceRoom && initialScene === 7 ? 9 : initialScene);
+      const nextScene: SceneId =
+        !showQuizRoom && initialScene === 6
+          ? showVoiceRoom
+            ? 7
+            : 9
+          : !showVoiceRoom && initialScene === 7
+          ? 9
+          : initialScene;
+      setPreviewScene(nextScene);
       setResetKey((k) => k + 1);
     }
-  }, [initialScene, open, showVoiceRoom]);
+  }, [initialScene, open, showQuizRoom, showVoiceRoom]);
 
   if (!open) return null;
 

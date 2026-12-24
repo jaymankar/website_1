@@ -94,8 +94,33 @@ export const WizardWordsStep: React.FC = () => {
       )}
 
       {tab === 'quiz' && (
-        <div className="space-y-5 max-h-[520px] overflow-y-auto pr-1">
-          {data.quiz.map((q, qIdx) => (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3 rounded-[18px] bg-[#f8f1e4] px-4 py-3 border border-[#3a2a24]/10">
+            <div>
+              <p className="font-label text-ink-muted">optional quiz room</p>
+              <p className="font-mono text-[11px] text-ink-soft mt-0.5">
+                {data.quizEnabled !== false
+                  ? 'Quiz room is shown after Ribbons.'
+                  : 'Quiz room is hidden — your questions stay saved.'}
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 cursor-pointer font-mono text-xs text-ink shrink-0">
+              <input
+                type="checkbox"
+                checked={data.quizEnabled !== false}
+                onChange={(e) => {
+                  diaryAudio.playTick();
+                  updateData('quizEnabled', e.target.checked);
+                }}
+                className="accent-[#c4694a] w-4 h-4"
+              />
+              <span>{data.quizEnabled !== false ? 'Included' : 'Hidden'}</span>
+            </label>
+          </div>
+
+          {data.quizEnabled !== false && (
+            <div className="space-y-5 max-h-[520px] overflow-y-auto pr-1">
+              {data.quiz.map((q, qIdx) => (
             <div key={q.id} className="rounded-[18px] bg-[#f8f1e4] p-4 sm:p-5 border border-[#3a2a24]/10 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-label text-terracotta">question {qIdx + 1} of 6</span>
@@ -184,8 +209,10 @@ export const WizardWordsStep: React.FC = () => {
                   placeholder="Funny line when wrong…"
                 />
               </div>
-            </div>
-          ))}
+              </div>
+            ))}
+          </div>
+          )}
         </div>
       )}
 

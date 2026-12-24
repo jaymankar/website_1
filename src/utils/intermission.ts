@@ -109,8 +109,12 @@ export function stripCreatorOnlyFields<T extends Record<string, unknown>>(
  * Lock -> Ticket -> Memories -> Games (Window, Garden, Ribbons, Quiz, [Record])
  * -> Promises -> Personal Letter -> Birthday Finale.
  */
-export function getOrderedGuestScenes(voiceNoteEnabled: boolean): SceneId[] {
-  const base: SceneId[] = [0, 1, 2, 3, 4, 5, 6];
+export function getOrderedGuestScenes(
+  voiceNoteEnabled: boolean,
+  quizEnabled = true
+): SceneId[] {
+  const base: SceneId[] = [0, 1, 2, 3, 4, 5];
+  if (quizEnabled) base.push(6);
   if (voiceNoteEnabled) base.push(7);
   base.push(9, 8, 10);
   return base;
@@ -122,9 +126,10 @@ export function getOrderedGuestScenes(voiceNoteEnabled: boolean): SceneId[] {
 export function getAdjacentGuestScene(
   current: SceneId,
   direction: 'prev' | 'next',
-  voiceNoteEnabled: boolean
+  voiceNoteEnabled: boolean,
+  quizEnabled = true
 ): SceneId | null {
-  const order = getOrderedGuestScenes(voiceNoteEnabled);
+  const order = getOrderedGuestScenes(voiceNoteEnabled, quizEnabled);
   const idx = order.indexOf(current);
   if (idx < 0) return null;
   const nextIdx = direction === 'next' ? idx + 1 : idx - 1;

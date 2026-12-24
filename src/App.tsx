@@ -73,6 +73,7 @@ const PAGE_TURN = {
 const DiaryStage: React.FC = () => {
   const { data, mode, setMode, scene, setScene, stopDiaryMusic, prefersReducedMotion } = useDiary();
   const { isCloudGuest, guestSessionEnabled, guestLoading, guestError, openingState, guestPinVerified } = useLive();
+  const showQuizRoom = data.quizEnabled !== false;
   const showVoiceRoom = data.voiceNote.enabled !== false;
 
   useEffect(() => {
@@ -121,12 +122,15 @@ const DiaryStage: React.FC = () => {
     isCloudGuest && openingState && (!openingState.isOpened || holdingCountdown)
   );
 
-  // If the creator turned off the optional voice note room, move cleanly to Promises
+  // If the creator turned off optional rooms, move cleanly to the next available room
   useEffect(() => {
-    if (mode === 'gift' && scene === 7 && !showVoiceRoom) {
+    if (mode !== 'gift') return;
+    if (scene === 6 && !showQuizRoom) {
+      setScene(showVoiceRoom ? 7 : 9);
+    } else if (scene === 7 && !showVoiceRoom) {
       setScene(9);
     }
-  }, [mode, scene, setScene, showVoiceRoom]);
+  }, [mode, scene, setScene, showQuizRoom, showVoiceRoom]);
 
   const handleCountdownOpened = useCallback(() => {
     setHoldingCountdown(false);
@@ -294,9 +298,18 @@ const DiaryStage: React.FC = () => {
             </motion.div>
           ) : scene === 5 ? (
             <motion.div key="scene-5" {...PAGE_TURN} className="w-full">
-              <Room5Ribbons onBack={() => setScene(4)} onNext={() => setScene(6)} />
+              <Room5Ribbons
+                onBack={() => setScene(4)}
+                onNext={() =>
+                  showQuizRoom
+                    ? setScene(6)
+                    : showVoiceRoom
+                    ? setScene(7)
+                    : navigateWithMoment('beforePromises', 9)
+                }
+              />
             </motion.div>
-          ) : scene === 6 ? (
+          ) : scene === 6 && showQuizRoom ? (
             <motion.div key="scene-6" {...PAGE_TURN} className="w-full">
               <Room6Quiz
                 onBack={() => setScene(5)}
@@ -308,14 +321,14 @@ const DiaryStage: React.FC = () => {
           ) : scene === 7 && showVoiceRoom ? (
             <motion.div key="scene-7" {...PAGE_TURN} className="w-full">
               <Room7RecordPlayer
-                onBack={() => setScene(6)}
+                onBack={() => setScene(showQuizRoom ? 6 : 5)}
                 onNext={() => navigateWithMoment('beforePromises', 9)}
               />
             </motion.div>
           ) : scene === 9 ? (
             <motion.div key="scene-9" {...PAGE_TURN} className="w-full">
               <Room9Promises
-                onBack={() => setScene(showVoiceRoom ? 7 : 6)}
+                onBack={() => setScene(showVoiceRoom ? 7 : showQuizRoom ? 6 : 5)}
                 onNext={() => navigateWithMoment('beforeLetter', 8)}
               />
             </motion.div>

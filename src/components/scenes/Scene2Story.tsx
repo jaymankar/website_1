@@ -15,7 +15,6 @@ import {
   FlowerBorderStrip,
   PencilCircleWord,
   PressedFlowerBloom,
-  StickerIcon,
   WashiTapeStrip,
 } from '../illustrations/HandDrawnSVGs';
 import { FromMeToYouScript, GrowingGardenSVG } from '../illustrations/StorySVGs';
@@ -264,22 +263,6 @@ export const Scene2Story: React.FC<Scene2StoryProps> = ({
           },
         });
       });
-
-      // (d) Quote card marker highlights wiping in via clip-path
-      const markers = gsap.utils.toArray<HTMLElement>('.marker-wipe-bg');
-      if (markers.length > 0) {
-        gsap.to(markers, {
-          clipPath: 'inset(0 0% 0 0)',
-          stagger: 0.22,
-          ease: 'power2.out',
-          scrollTrigger: {
-            trigger: '.story-quote-card',
-            start: 'top 76%',
-            end: 'bottom 58%',
-            scrub: 0.6,
-          },
-        });
-      }
 
       // (e) Pinned Growing Garden: DrawSVG vines -> leaves -> staggered petals -> butterflies MotionPath -> "keep going" tag
       if (gardenPinRef.current) {
@@ -675,53 +658,6 @@ export const Scene2Story: React.FC<Scene2StoryProps> = ({
                 </div>
               );
             })}
-          </div>
-        </div>
-      </section>
-
-      {/* (d) QUOTE CARD — Rose watercolor wash (lined paper + marker highlight wipe) */}
-      <section className="relative w-full px-5 sm:px-8 py-28 sm:py-36 bg-[#F4E4E6]">
-        <div className="max-w-[780px] mx-auto">
-          <div className="story-quote-card relative diary-card lined-paper stitched-inset p-8 sm:p-14 -rotate-1">
-            <div className="hidden sm:block absolute -top-3.5 left-12 z-10">
-              <WashiTapeStrip color="honey" rotate={-6} />
-            </div>
-            <div className="absolute -bottom-5 -right-4 rotate-12 pointer-events-none">
-              <PressedFlowerBloom type="rose" size={68} bloomed />
-            </div>
-
-            <p className="font-label text-[#7a3e48] mb-5">
-              margin note
-            </p>
-
-            <blockquote
-              className="font-display text-ink leading-[1.45] tracking-[-0.015em]"
-              style={{ fontSize: 'clamp(1.45rem, 3.1vw, 2.25rem)' }}
-            >
-              &ldquo;Tumhari sabse pyari baat yeh hai ki tum{' '}
-              <span className="marker-wipe">
-                <span className="marker-wipe-bg bg-[#E3B04B]/45" aria-hidden="true" />
-                ordinary shaamon
-              </span>{' '}
-              ko bhi aise yaadgar bana deti ho, jaise koi{' '}
-              <span className="marker-wipe">
-                <span className="marker-wipe-bg bg-[#D98E9B]/48" aria-hidden="true" />
-                purani movie
-              </span>{' '}
-              chal rahi ho — aur mujhe bas{' '}
-              <span className="marker-wipe">
-                <span className="marker-wipe-bg bg-[#8FA68A]/42" aria-hidden="true" />
-                woh aakhiri chai
-              </span>{' '}
-              kabhi khatam nahi hone deni.&rdquo;
-            </blockquote>
-
-            <div className="mt-8 flex items-center gap-3">
-              <StickerIcon name="chai" size={26} />
-              <span className="font-hand text-2xl text-ink-soft">
-                — scribbled in the margin by {data.yourName || 'me'}
-              </span>
-            </div>
           </div>
         </div>
       </section>
